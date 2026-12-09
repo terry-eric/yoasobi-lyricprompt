@@ -322,7 +322,8 @@ button.cassette-release{border:0;background:transparent;color:#fff;text-align:le
 
 /* Intro: the official player remains visible until playback stops. */
 .site-intro[hidden], .site-intro-player[hidden] { display: none !important; }
-.site-intro { position: fixed; inset: 0; z-index: 20000; background: #000; color: #fff; display: grid; place-items: center; overflow-y: auto; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); }
+.site-intro { position: fixed; inset: 0; z-index: 20000; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; background: #000; color: #fff; display: grid; place-items: center; overflow-y: auto; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); }
+.site-intro::backdrop { background: transparent; }
 .site-intro-content { width: min(100%, 460px); display: flex; align-items: center; flex-direction: column; gap: 14px; }
 .site-intro-word { display: grid; grid-template-columns: repeat(7, 1fr); width: 100%; font: 900 clamp(38px, 11vw, 70px)/1 'DM Sans', sans-serif; letter-spacing: -.055em; text-align: center; }
 .site-intro-word span { display: block; }
@@ -370,6 +371,57 @@ body.music-home-open .player #ytSection[open]:has(iframe) #ytPlayer iframe { dis
 /* Rotate the title clockwise and anchor its centre to the viewport. */
 .site-intro-word { position: absolute; left: 50%; top: 50%; width: min(62svh, 440px); transform: translate(-50%, -50%) rotate(90deg); transform-origin: center; }
 .site-intro-credit { top: calc(50% + min(31svh, 220px) + 16px); bottom: auto; }
+.site-intro.has-consent {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: center;
+  gap: clamp(20px, 5svh, 44px);
+  padding-inline: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+.site-intro.has-consent .site-intro-word {
+  position: static;
+  transform: none;
+  width: min(100%, 360px);
+  font-size: clamp(34px, 10vw, 64px);
+}
+.site-intro.has-consent .site-intro-credit {
+  position: static;
+}
+.intro-consent {
+  width: min(100%, 400px);
+  text-align: center;
+}
+.intro-consent[hidden] {
+  display: none;
+}
+.intro-consent h2 {
+  font-size: 22px;
+  margin: 0 0 8px;
+}
+.intro-consent h2:focus {
+  outline: none;
+}
+.intro-consent p {
+  margin: 0 0 16px;
+  color: #c4c1cb;
+}
+.intro-consent .site-intro-status {
+  min-height: 1.5em;
+  margin: 12px 0 0;
+}
+.intro-consent #introPlay {
+  background: var(--lime);
+  border-color: var(--lime);
+}
+.site-intro.is-collapsing .intro-consent {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 160ms ease-in, transform 160ms ease-in;
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-intro.is-collapsing .intro-consent { transform: none; transition: none; }
+}
 
 .lyric-calibration[hidden]{display:none!important}
 .lyric-calibration{margin:10px 0 0;padding:10px;border-top:1px solid #696575;text-align:left}
