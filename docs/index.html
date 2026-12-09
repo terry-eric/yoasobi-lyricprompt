@@ -145,12 +145,10 @@
   function renderHome(){
     const q=norm(homeSearch.value),groups=(Array.isArray(window.YOASOBI_RELEASE_GROUPS)?window.YOASOBI_RELEASE_GROUPS:[]).filter(g=>g&&g.title&&Array.isArray(g.tracks));
     const matching=groups.filter(g=>(homeKind==='all'||g.kind===homeKind)&&(!q||norm(g.title).includes(q)||g.tracks.some(t=>norm(titleOf(t)+' '+labelOf(t)).includes(q))));
-    resetShelfPosition();
-    visibleRails.clear();
-    railObserver.disconnect();
-    homeRows.replaceChildren();
-    for(const group of matching){
+    function createRow(index, repeat=false){
+      const group=matching[index];
       const row=document.createElement('article');row.className='cassette-row';
+      row.dataset.shelfIndex=index;
       const cover=document.createElement(group.tracks.length===1?'button':'div');cover.className='cassette-release';if(cover.tagName==='BUTTON')cover.type='button';
       const fallback=document.createElement('span');fallback.className='library-cover-fallback';fallback.setAttribute('aria-hidden','true');cover.append(fallback);albumArt(group,cover);if(group.tracks.length===1){const image=cover.querySelector('img');if(image)row.style.setProperty('--single-cover','url('+JSON.stringify(image.src)+')');}
       const name=document.createElement('strong');name.textContent=group.title;const type=document.createElement('small');type.textContent=group.kind==='album'?'專輯':'單曲';cover.append(name,type);row.append(cover);
@@ -158,8 +156,23 @@
       const tracks=q&&!norm(group.title).includes(q)?group.tracks.filter(t=>norm(titleOf(t)+' '+labelOf(t)).includes(q)):group.tracks;
       for(const track of tracks){const card=addTrack(track,rail,group),art=trackArt(track,group,groups);card.classList.add('cassette-track');const disc=document.createElement('span');disc.className='library-cover-fallback';disc.setAttribute('aria-hidden','true');card.prepend(disc);albumArt(art,card);if(!isOriginal(track)&&art!==group){const detail=card.querySelector('small');if(detail)detail.textContent='原曲封面 · '+detail.textContent;card.setAttribute('aria-label',card.textContent.trim());}}
       if(cover.tagName==='BUTTON'){const only=rail.querySelector('.cassette-track');cover.disabled=!only||only.disabled;cover.setAttribute('aria-label','開啟 '+group.title);cover.addEventListener('click',()=>only?.click());}
-      row.append(rail);homeRows.append(row);railObserver.observe(rail);
+      row.append(rail);
+      if(repeat){
+        // The original row supplies the screen reader and keyboard targets.
+        // Repeats are still playable with a mouse or a tap.
+        row.setAttribute('aria-hidden','true');
+        for(const button of row.querySelectorAll('button'))button.tabIndex=-1;
+        row.addEventListener('mousedown',event=>event.preventDefault());
+      }
+      railObserver.observe(rail);
+      return row;
     }
+    resetShelfPosition();
+    visibleRails.clear();
+    railObserver.disconnect();
+    homeRows.replaceChildren(...matching.map((_,index)=>createRow(index)));
+    fillShortShelf = !q && matching.length>1 ? () => repeatShelf(matching.length,createRow) : null;
+    shelfNeedsFill = true;
     byId('homeEmpty').hidden=matching.length>0;
     for(const btn of homeTabs.querySelectorAll('button[data-kind]'))btn.setAttribute('aria-pressed',String(btn.dataset.kind===homeKind));
   }
@@ -173,6 +186,7 @@
     document.addEventListener('fullscreenchange',updateFullscreen);
   }
   const homeScroll=byId('homeScroll'),motionButton=byId('homeMotion'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const mobileShelf=matchMedia('(max-width: 760px)');
   const visibleRails = new Set();
   const railObserver = new IntersectionObserver(entries => {
     for (const {target, isIntersecting} of entries) {
@@ -182,6 +196,34 @@
   }, {root:homeScroll});
   const railRemainder = new WeakMap();
   let paused=reduced.matches, pauseUntil=0, lastFrame=0, lastRailFrame=0, shelfPosition=null;
+  let fillShortShelf=null, shelfNeedsFill=true;
+  new ResizeObserver(()=>{shelfNeedsFill=true;}).observe(homeScroll);
+  mobileShelf.addEventListener('change',()=>{if(!home.hidden)renderHome();});
+
+  function repeatShelf(cycleLength,createRow) {
+    const viewportHeight=homeScroll.clientHeight;
+    if(!viewportHeight)return;
+    const gap=parseFloat(getComputedStyle(homeRows).rowGap)||0;
+    let cycleHeight=0, largestStep=0;
+    for(let index=0;index<cycleLength;index++){
+      const step=homeRows.children[index].getBoundingClientRect().height+gap;
+      cycleHeight+=step;
+      largestStep=Math.max(largestStep,step);
+    }
+    if(!cycleHeight)return;
+    const missing=viewportHeight+Math.ceil(largestStep)-homeRows.offsetHeight;
+    const cycles=Math.ceil(missing/cycleHeight);
+    if(cycles<=0)return;
+
+    // Leave room to move a full row at the seam. Repeat in order even if
+    // the shelf has already rotated by the time the viewport gets taller.
+    const fragment=document.createDocumentFragment();
+    const nextIndex=(Number(homeRows.lastElementChild.dataset.shelfIndex)+1)%cycleLength;
+    for(let offset=0;offset<cycles*cycleLength;offset++){
+      fragment.append(createRow((nextIndex+offset)%cycleLength,true));
+    }
+    homeRows.append(fragment);
+  }
 
   function resetShelfPosition() {
     shelfPosition = null;
@@ -270,12 +312,16 @@
     requestAnimationFrame(animate);
     const elapsed = lastFrame ? Math.min(now-lastFrame, 40) : 0;
     lastFrame = now;
-    const active=document.activeElement,focusBlocks=active===homeSearch||!!active?.matches?.('.cassette-track');
+    const active=document.activeElement,focusBlocks=active===homeSearch||!!active?.matches?.('.cassette-track,.cassette-release');
     if(home.hidden||home.inert||document.hidden||paused||now<pauseUntil||focusBlocks){
       lastRailFrame=now;
       return;
     }
 
+    if(shelfNeedsFill){
+      shelfNeedsFill=false;
+      if(mobileShelf.matches)fillShortShelf?.();
+    }
     advanceShelf(elapsed * (.024 + .002 * Math.sin(now/1800)));
     if (now-lastRailFrame >= 30) {
       const railElapsed = Math.min(now-lastRailFrame, 60);
