@@ -46,7 +46,7 @@
       syncFallback();
     }
 
-    const timeout = setTimeout(showFallback, 2200);
+    const timeout = setTimeout(showFallback, 8000);
     const onHomeChange = new MutationObserver(() => {
       if (usingFallback) syncFallback();
       else if (home.hidden) {
@@ -74,7 +74,9 @@
           clearTimeout(timeout);
           controller = embed;
           player.querySelector('iframe')?.setAttribute('title', 'Spotify：Interlude "Awakening"');
-          embed.addListener('playback_started', () => entrance.abort());
+          embed.addListener('playback_update', ({data}) => {
+            if (!data.isPaused && data.position > 0) entrance.abort();
+          });
           embed.addListener('ready', () => {
             ready = true;
             playOnEntry();
