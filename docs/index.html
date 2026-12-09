@@ -103,7 +103,7 @@
   }
   function albumArt(group,container){
     const url=String(group.artworkUrl||'');let valid=false;try{const u=new URL(url);valid=u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&(/^is\d+-ssl\.mzstatic\.com$/.test(u.hostname)||u.hostname==='coverartarchive.org'||u.hostname==='archive.org'||u.hostname.endsWith('.archive.org'));}catch{}
-    if(!valid)return;const img=document.createElement('img');img.className='library-cover';img.alt=group.title+'封面';img.loading='lazy';img.onerror=()=>img.remove();img.src=url;container.prepend(img);
+    if(!valid)return;const img=document.createElement('img');img.className='library-cover';img.alt=group.title+'封面';img.loading='lazy';img.decoding='async';img.onerror=()=>img.remove();img.src=url;container.prepend(img);
   }
   function addRelease(group){
     const button=document.createElement('button');button.type='button';button.className='mobile-library-release';
@@ -145,6 +145,9 @@
   function renderHome(){
     const q=norm(homeSearch.value),groups=(Array.isArray(window.YOASOBI_RELEASE_GROUPS)?window.YOASOBI_RELEASE_GROUPS:[]).filter(g=>g&&g.title&&Array.isArray(g.tracks));
     const matching=groups.filter(g=>(homeKind==='all'||g.kind===homeKind)&&(!q||norm(g.title).includes(q)||g.tracks.some(t=>norm(titleOf(t)+' '+labelOf(t)).includes(q))));
+    resetShelfPosition();
+    visibleRails.clear();
+    railObserver.disconnect();
     homeRows.replaceChildren();
     for(const group of matching){
       const row=document.createElement('article');row.className='cassette-row';
@@ -155,7 +158,7 @@
       const tracks=q&&!norm(group.title).includes(q)?group.tracks.filter(t=>norm(titleOf(t)+' '+labelOf(t)).includes(q)):group.tracks;
       for(const track of tracks){const card=addTrack(track,rail,group),art=trackArt(track,group,groups);card.classList.add('cassette-track');const disc=document.createElement('span');disc.className='library-cover-fallback';disc.setAttribute('aria-hidden','true');card.prepend(disc);albumArt(art,card);if(!isOriginal(track)&&art!==group){const detail=card.querySelector('small');if(detail)detail.textContent='原曲封面 · '+detail.textContent;card.setAttribute('aria-label',card.textContent.trim());}}
       if(cover.tagName==='BUTTON'){const only=rail.querySelector('.cassette-track');cover.disabled=!only||only.disabled;cover.setAttribute('aria-label','開啟 '+group.title);cover.addEventListener('click',()=>only?.click());}
-      row.append(rail);homeRows.append(row);
+      row.append(rail);homeRows.append(row);railObserver.observe(rail);
     }
     byId('homeEmpty').hidden=matching.length>0;
     for(const btn of homeTabs.querySelectorAll('button[data-kind]'))btn.setAttribute('aria-pressed',String(btn.dataset.kind===homeKind));
@@ -169,32 +172,115 @@
     fullButton.hidden=false;fullButton.addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{fullButton.textContent='無法全螢幕';setTimeout(updateFullscreen,1800);}});
     document.addEventListener('fullscreenchange',updateFullscreen);
   }
-  // Move existing, interactive cards instead of cloning them; the first/last
-  // card wraps without losing listeners or creating duplicate focus targets.
   const homeScroll=byId('homeScroll'),motionButton=byId('homeMotion'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let paused=reduced.matches,pauseUntil=0,lastFrame=0,verticalRemainder=0;const railRemainder=new WeakMap();
-  function syncMotion(){motionButton.textContent=paused?'播放動畫':'暫停動畫';motionButton.setAttribute('aria-pressed',String(paused));}
-  motionButton.addEventListener('click',()=>{paused=!paused;syncMotion();pauseUntil=performance.now()+1000});syncMotion();
-  for(const name of ['pointerdown','wheel','touchstart'])homeScroll.addEventListener(name,()=>{pauseUntil=performance.now()+6000},{passive:true});
-  homeSearch.addEventListener('input',()=>{pauseUntil=performance.now()+6000});
-  function animate(now){
-    requestAnimationFrame(animate);
-    if(!lastFrame){lastFrame=now;return;}if(now-lastFrame<30)return;const dt=Math.min(now-lastFrame,60);lastFrame=now;
-    const active=document.activeElement,focusBlocks=active===homeSearch||!!active?.matches?.('.cassette-track');
-    if(home.hidden||document.hidden||paused||now<pauseUntil||focusBlocks)return;
-    const rows=homeRows.children;
-    if(rows.length>1&&homeRows.scrollHeight>homeScroll.clientHeight+1){
-      if(homeScroll.scrollTop<=1){const last=homeRows.lastElementChild,height=last.getBoundingClientRect().height+(parseFloat(getComputedStyle(homeRows).rowGap)||0);homeRows.prepend(last);homeScroll.scrollTop+=height;}
-      verticalRemainder+=dt*(.024+.002*Math.sin(now/1800));const step=Math.floor(verticalRemainder);verticalRemainder-=step;
-      if(step)homeScroll.scrollTop=Math.max(0,homeScroll.scrollTop-step);
+  const visibleRails = new Set();
+  const railObserver = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (isIntersecting) visibleRails.add(target);
+      else visibleRails.delete(target);
     }
-    const viewport=homeScroll.getBoundingClientRect();
-    for(const rail of homeRows.querySelectorAll('.cassette-rail')){
-      const bounds=rail.getBoundingClientRect();if(bounds.bottom<viewport.top||bounds.top>viewport.bottom||rail.children.length<2||rail.scrollWidth<=rail.clientWidth+1)continue;
-      let distance=(railRemainder.get(rail)||0)+dt*(.034+.002*Math.sin(now/1600));const pixels=Math.floor(distance);distance-=pixels;railRemainder.set(rail,distance);if(pixels)rail.scrollLeft+=pixels;
-      const first=rail.firstElementChild,next=first?.nextElementSibling;if(!first||!next)continue;
-      const step=next.offsetLeft-first.offsetLeft;
-      if(step>0&&rail.scrollLeft>=step){rail.append(first);rail.scrollLeft-=step;}
+  }, {root:homeScroll});
+  const railRemainder = new WeakMap();
+  let paused=reduced.matches, pauseUntil=0, lastFrame=0, lastRailFrame=0, shelfPosition=null;
+
+  function resetShelfPosition() {
+    shelfPosition = null;
+    if (homeRows.style.translate) homeRows.style.translate = '';
+  }
+
+  function pauseForInput() {
+    pauseUntil = performance.now() + 6000;
+    resetShelfPosition();
+  }
+
+  function syncMotion(){motionButton.textContent=paused?'播放動畫':'暫停動畫';motionButton.setAttribute('aria-pressed',String(paused));}
+  motionButton.addEventListener('click',()=>{
+    paused=!paused;
+    syncMotion();
+    resetShelfPosition();
+    pauseUntil=performance.now()+1000;
+  });
+  syncMotion();
+  for(const name of ['pointerdown','wheel','touchstart'])homeScroll.addEventListener(name,pauseForInput,{passive:true});
+  homeSearch.addEventListener('input',pauseForInput);
+
+  function advanceShelf(distance) {
+    const travel = homeRows.offsetHeight - homeScroll.clientHeight;
+    if (travel < 1 || homeRows.childElementCount < 2) {
+      resetShelfPosition();
+      return;
+    }
+    const actual = homeScroll.scrollTop;
+    const position = shelfPosition !== null && Math.abs(actual - shelfPosition) < 1 ? shelfPosition : actual;
+    let next = position - distance;
+    if (next < 0) {
+      const last = homeRows.lastElementChild;
+      const gap = parseFloat(getComputedStyle(homeRows).rowGap) || 0;
+      const height = last.getBoundingClientRect().height + gap;
+      // A short shelf cannot compensate for moving a full row without a jump.
+      if (travel < Math.ceil(height)) {
+        next = 0;
+      } else {
+        const anchor = homeRows.firstElementChild;
+        const before = anchor.getBoundingClientRect().top;
+        homeRows.prepend(last);
+        next += anchor.getBoundingClientRect().top - before;
+      }
+    }
+
+    const wholePixels = Math.round(next);
+    if (homeScroll.scrollTop !== wholePixels) homeScroll.scrollTop = wholePixels;
+    shelfPosition = next;
+    // Native scroll offsets are rounded on some devices. Preserve the fraction
+    // on the shelf so a slow drift still moves every animation frame.
+    const fraction = homeScroll.scrollTop - next;
+    homeRows.style.translate = fraction ? `0 ${fraction}px` : '';
+  }
+
+  function advanceRails(distance) {
+    const moves = [];
+    for (const rail of visibleRails) {
+      const first = rail.firstElementChild;
+      const next = first?.nextElementSibling;
+      const room = rail.scrollWidth - rail.clientWidth;
+      if (!next || room <= 1) continue;
+      const total = (railRemainder.get(rail) || 0) + distance;
+      const pixels = Math.floor(total);
+      railRemainder.set(rail, total - pixels);
+      if (pixels) {
+        moves.push({
+          rail,
+          first,
+          position: Math.min(room, rail.scrollLeft + pixels),
+          step: next.offsetLeft - first.offsetLeft
+        });
+      }
+    }
+    for (const {rail, first, position, step} of moves) {
+      if (step > 0 && position >= step) {
+        rail.append(first);
+        rail.scrollLeft = position - step;
+      } else {
+        rail.scrollLeft = position;
+      }
+    }
+  }
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const elapsed = lastFrame ? Math.min(now-lastFrame, 40) : 0;
+    lastFrame = now;
+    const active=document.activeElement,focusBlocks=active===homeSearch||!!active?.matches?.('.cassette-track');
+    if(home.hidden||home.inert||document.hidden||paused||now<pauseUntil||focusBlocks){
+      lastRailFrame=now;
+      return;
+    }
+
+    advanceShelf(elapsed * (.024 + .002 * Math.sin(now/1800)));
+    if (now-lastRailFrame >= 30) {
+      const railElapsed = Math.min(now-lastRailFrame, 60);
+      lastRailFrame = now;
+      advanceRails(railElapsed * (.034 + .002 * Math.sin(now/1600)));
     }
   }
   requestAnimationFrame(animate);
