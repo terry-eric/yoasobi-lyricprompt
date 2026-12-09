@@ -218,47 +218,6 @@ body{background:radial-gradient(ellipse at 50% 5%,rgb(var(--album-glow, 71 63 79
 
 /* Album rows and horizontally scrollable song covers. */
 .music-home[hidden],.home-return[hidden]{display:none!important}
-.home-catalogue {
-  min-height: 100%;
-}
-.entry-music {
-  width: min(calc(100% - 24px), 420px);
-  margin: 0 auto;
-  padding: 12px 0 max(20px, env(safe-area-inset-bottom));
-}
-.entry-music-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px 12px;
-  align-items: baseline;
-  margin-bottom: 8px;
-  color: var(--ink);
-  font-weight: 700;
-}
-.entry-music-header button {
-  background: transparent;
-  border: 1px solid #65636b;
-  border-radius: 99px;
-  color: var(--ink);
-  padding: 4px 10px;
-  font: inherit;
-  font-weight: 500;
-}
-.entry-music-header a {
-  color: var(--lime);
-  font-weight: 500;
-}
-.entry-music-player {
-  min-height: 80px;
-}
-.entry-music-player iframe {
-  display: block;
-  width: 100%;
-  height: 80px;
-  border: 0;
-  border-radius: 12px;
-}
 @media(max-width: 760px) {
   .home-tabs { flex-wrap: wrap; }
 }
