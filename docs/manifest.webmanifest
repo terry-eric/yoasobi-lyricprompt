@@ -1,0 +1,15 @@
+{
+  "id": "/lyricprompt/",
+  "name": "拾句 Loop · YOASOBI",
+  "short_name": "拾句",
+  "description": "YOASOBI 非官方歌詞學習與同步提詞",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#15151c",
+  "theme_color": "#15151c",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}
