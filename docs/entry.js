@@ -10,9 +10,26 @@
     const fallback = document.getElementById('entryMusicFallback');
     if (home.hidden) return;
     let controller;
+    let ready = false;
     let waiting = true;
     let usingFallback = false;
     const script = document.createElement('script');
+    const entrance = new AbortController();
+    const {signal} = entrance;
+
+    function playOnEntry() {
+      if (ready && !signal.aborted && !home.hidden && !document.hidden) controller.play();
+    }
+
+    function retryOnInteraction(event) {
+      if (!ready || !event.isTrusted || navigator.userActivation?.isActive === false) return;
+      playOnEntry();
+      entrance.abort();
+    }
+
+    home.addEventListener('click', retryOnInteraction, {signal});
+    home.addEventListener('keydown', retryOnInteraction, {signal});
+    document.addEventListener('visibilitychange', playOnEntry, {signal});
 
     function syncFallback() {
       if (home.hidden) player.replaceChildren();
@@ -23,6 +40,7 @@
       if (!waiting) return;
       waiting = false;
       usingFallback = true;
+      entrance.abort();
       clearTimeout(timeout);
       player.replaceChildren();
       syncFallback();
@@ -31,7 +49,10 @@
     const timeout = setTimeout(showFallback, 2200);
     const onHomeChange = new MutationObserver(() => {
       if (usingFallback) syncFallback();
-      else if (home.hidden) controller?.pause();
+      else if (home.hidden) {
+        entrance.abort();
+        controller?.pause();
+      }
     });
     onHomeChange.observe(home, {attributeFilter: ['hidden']});
 
@@ -53,8 +74,10 @@
           clearTimeout(timeout);
           controller = embed;
           player.querySelector('iframe')?.setAttribute('title', 'Spotify：Interlude "Awakening"');
+          embed.addListener('playback_started', () => entrance.abort());
           embed.addListener('ready', () => {
-            if (!home.hidden && !document.hidden) embed.play();
+            ready = true;
+            playOnEntry();
           });
         });
       } catch {
@@ -69,6 +92,7 @@
 
   intro.hidden = false;
   home.inert = true;
+  startEntryMusic();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let ending = false;
   function enter() {
@@ -80,7 +104,6 @@
       home.inert = false;
       home.setAttribute('tabindex', '-1');
       home.focus({preventScroll: true});
-      startEntryMusic();
     }, reduced.matches ? 0 : 850);
   }
   document.addEventListener('keydown', event => { if (event.key === 'Escape') enter(); });
