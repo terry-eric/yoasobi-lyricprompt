@@ -11,24 +11,27 @@
     if (home.hidden) return;
     let controller;
     let waiting = true;
+    let usingFallback = false;
     const script = document.createElement('script');
+
+    function syncFallback() {
+      if (home.hidden) player.replaceChildren();
+      else if (!player.firstElementChild) player.append(fallback.content.cloneNode(true));
+    }
 
     function showFallback() {
       if (!waiting) return;
       waiting = false;
+      usingFallback = true;
       clearTimeout(timeout);
-      player.replaceChildren(fallback.content.cloneNode(true));
+      player.replaceChildren();
+      syncFallback();
     }
 
     const timeout = setTimeout(showFallback, 2200);
     const onHomeChange = new MutationObserver(() => {
-      if (!home.hidden) return;
-      onHomeChange.disconnect();
-      waiting = false;
-      clearTimeout(timeout);
-      section.hidden = true;
-      controller?.destroy();
-      player.replaceChildren();
+      if (usingFallback) syncFallback();
+      else if (home.hidden) controller?.pause();
     });
     onHomeChange.observe(home, {attributeFilter: ['hidden']});
 

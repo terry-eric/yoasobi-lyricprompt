@@ -218,19 +218,32 @@ body{background:radial-gradient(ellipse at 50% 5%,rgb(var(--album-glow, 71 63 79
 
 /* Album rows and horizontally scrollable song covers. */
 .music-home[hidden],.home-return[hidden]{display:none!important}
+.home-catalogue {
+  min-height: 100%;
+}
 .entry-music {
   width: min(calc(100% - 24px), 420px);
-  margin: 8px auto 2px;
+  margin: 0 auto;
+  padding: 12px 0 max(20px, env(safe-area-inset-bottom));
 }
 .entry-music-header {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 4px 12px;
+  gap: 8px 12px;
   align-items: baseline;
-  margin-bottom: 4px;
+  margin-bottom: 8px;
   color: var(--ink);
   font-weight: 700;
+}
+.entry-music-header button {
+  background: transparent;
+  border: 1px solid #65636b;
+  border-radius: 99px;
+  color: var(--ink);
+  padding: 4px 10px;
+  font: inherit;
+  font-weight: 500;
 }
 .entry-music-header a {
   color: var(--lime);
@@ -245,6 +258,9 @@ body{background:radial-gradient(ellipse at 50% 5%,rgb(var(--album-glow, 71 63 79
   height: 80px;
   border: 0;
   border-radius: 12px;
+}
+@media(max-width: 760px) {
+  .home-tabs { flex-wrap: wrap; }
 }
 .music-home{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;color:#f8f4ec;background:#171721;overflow:hidden}
 .music-home-header{flex:0 0 auto;position:relative;padding:calc(20px + env(safe-area-inset-top)) max(20px,calc((100vw - 1100px)/2)) 12px;background:#20202b;box-shadow:0 5px 20px #0004}
